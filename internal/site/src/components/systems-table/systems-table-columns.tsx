@@ -38,6 +38,7 @@ import {
 	secondsToUptimeString,
 } from "@/lib/utils"
 import { batteryStateTranslations } from "@/lib/i18n"
+import { formatUsedTotal } from "@/lib/used-total"
 import { connectedWiFi, strongestWiFi, strongestWiFiSignal, wifiSignalState } from "@/lib/wifi"
 import type { SystemRecord, WiFi } from "@/types"
 import { SystemDialog } from "../add-system"
@@ -188,7 +189,7 @@ export function SystemsTableColumns(viewMode: "table" | "grid"): ColumnDef<Syste
 			accessorFn: ({ info }) => info.mp || undefined,
 			id: "memory",
 			name: () => t`Memory`,
-			cell: TableCellWithMeter,
+			cell: (info: CellContext<SystemRecord, unknown>) => TableCellWithMeter(info, info.row.original.info.mem),
 			Icon: MemoryStickIcon,
 			header: sortableHeader,
 		},
@@ -197,7 +198,7 @@ export function SystemsTableColumns(viewMode: "table" | "grid"): ColumnDef<Syste
 			id: "disk",
 			name: () => t`Disk`,
 			cell: (info: CellContext<SystemRecord, unknown>) =>
-				info.row.original.info.efs ? DiskCellWithMultiple(info) : TableCellWithMeter(info),
+				info.row.original.info.efs ? DiskCellWithMultiple(info) : TableCellWithMeter(info, info.row.original.info.disk),
 			Icon: HardDriveIcon,
 			header: sortableHeader,
 		},
@@ -583,7 +584,18 @@ function sortableHeader(context: HeaderContext<SystemRecord, unknown>) {
 	)
 }
 
-function TableCellWithMeter(info: CellContext<SystemRecord, unknown>) {
+function UsedTotalLine({ usage }: { usage?: [number, number] }) {
+	if (!usage?.[1]) {
+		return null
+	}
+	return (
+		<span className="block text-xs leading-none text-muted-foreground tabular-nums tracking-tight truncate">
+			{formatUsedTotal(usage, decimalString)}
+		</span>
+	)
+}
+
+function TableCellWithMeter(info: CellContext<SystemRecord, unknown>, usage?: [number, number]) {
 	const { colorWarn = 65, colorCrit = 90 } = useStore($userSettings, { keys: ["colorWarn", "colorCrit"] })
 	const val = Number(info.getValue()) || 0
 	const threshold = getMeterStateByThresholds(val, colorWarn, colorCrit)
@@ -594,12 +606,21 @@ function TableCellWithMeter(info: CellContext<SystemRecord, unknown>) {
 			(threshold === MeterState.Warn && STATUS_COLORS.pending) ||
 			STATUS_COLORS.down
 	)
-	return (
+	const meter = (
 		<div className="flex gap-2 items-center tabular-nums tracking-tight w-full min-w-0">
 			<span className="min-w-8 shrink-0">{decimalString(val, val >= 10 ? 1 : 2)}%</span>
 			<span className="flex-1 min-w-8 grid bg-muted h-[1em] rounded-sm overflow-hidden">
 				<span className={meterClass} style={{ width: `${val}%` }}></span>
 			</span>
+		</div>
+	)
+	if (!usage?.[1]) {
+		return meter
+	}
+	return (
+		<div className="grid gap-1 w-full min-w-0">
+			{meter}
+			<UsedTotalLine usage={usage} />
 		</div>
 	)
 }
@@ -661,6 +682,7 @@ function DiskCellWithMultiple(info: CellContext<SystemRecord, unknown>) {
 							))}
 						</span>
 					</div>
+					<UsedTotalLine usage={sysInfo.disk} />
 				</Link>
 			</TooltipTrigger>
 			<TooltipContent side="right" className="max-w-xs pb-2">

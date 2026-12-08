@@ -91,6 +91,10 @@ export interface SystemInfo {
 	rdn?: string
 	/** pending package updates [total, security] (security omitted if unknown) */
 	pu?: [number, number?]
+	/** memory [used, total] bytes (set by hub) */
+	mem?: [number, number]
+	/** root disk [used, total] bytes (set by hub) */
+	disk?: [number, number]
 }
 
 export interface SystemStats {
