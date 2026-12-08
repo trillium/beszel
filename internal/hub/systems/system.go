@@ -334,11 +334,14 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 		// Distinguish an idle GPU from a system without GPU data (#2312)
 		info := struct {
 			system.Info
-			GpuPct *float64 `json:"g,omitempty"`
+			GpuPct    *float64  `json:"g,omitempty"`
+			MemBytes  [2]uint64 `json:"mem,omitzero"`  // [used, total] bytes for the systems table
+			DiskBytes [2]uint64 `json:"disk,omitzero"` // [used, total] bytes for the systems table
 		}{Info: data.Info}
 		if len(data.Stats.GPUData) > 0 {
 			info.GpuPct = &data.Info.GpuPct
 		}
+		info.MemBytes, info.DiskBytes = usedTotalBytes(&data.Stats)
 		systemRecord.Set("info", info)
 		if err := txApp.SaveNoValidate(systemRecord); err != nil {
 			return err
@@ -1118,6 +1121,22 @@ func getJitter() <-chan time.Time {
 	jitterRange := maxPercent - minPercent
 	msDelay := (interval * minPercent / 100) + rand.Intn(interval*jitterRange/100)
 	return time.After(time.Duration(msDelay) * time.Millisecond)
+}
+
+// usedTotalBytes returns [used, total] bytes for memory and the root disk so the
+// systems table can show absolute usage alongside the percentage. Zero totals are
+// returned as zero arrays and omitted from the info record.
+func usedTotalBytes(stats *system.Stats) (mem, disk [2]uint64) {
+	const gb = 1024 * 1024 * 1024
+	if total := stats.MemBytes[0]; total > 0 {
+		mem = [2]uint64{stats.MemBytes[1], total}
+	} else if stats.Mem > 0 {
+		mem = [2]uint64{uint64(stats.MemUsed * gb), uint64(stats.Mem * gb)}
+	}
+	if stats.DiskTotal > 0 {
+		disk = [2]uint64{uint64(stats.DiskUsed * gb), uint64(stats.DiskTotal * gb)}
+	}
+	return mem, disk
 }
 
 // migrateDeprecatedFields moves values from deprecated fields to their new locations if the new
